@@ -1,0 +1,28 @@
+{
+  "dependencies": {
+    "@tanstack/react-query": "^5.100.10",
+    "react": "^19.2.5",
+    "react-dom": "^19.2.5",
+    "zod": "^4.4.3"
+  },
+  "description": "ArchFlow \u2014 Design systems. Draw the flow. Dashboard-first system design & diagram builder: choose HLD, ER, Class, Sequence or Flowchart; brand logo/favicon, 3D icon library, arrow type chooser (Plain/Motion/Dashed/etc), Play Flow, HD Save Video (Full HD 1080p default, vertical 1080x1920), PNG/SVG/PDF/JSON export. Runs offline from index.html.",
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.1.13",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "esbuild": "^0.25.0",
+    "tailwindcss": "^4.1.13",
+    "tailwindcss-safe-area": "^1.3.0",
+    "typescript": "^5.6.3"
+  },
+  "name": "archflow",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs && node serve.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test tests/"
+  },
+  "type": "module",
+  "version": "1.4.0"
+}
