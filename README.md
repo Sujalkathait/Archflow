@@ -11,10 +11,16 @@ types, done well. Choose the diagram you want to make, then build it on a
 blank canvas with a large 3D icon library, proper arrows, motion, and
 HD video export.
 
-![Version](https://img.shields.io/badge/version-1.4.0-teal)
-![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue)
-![React](https://img.shields.io/badge/React-19-61dafb)
-![Diagrams](https://img.shields.io/badge/diagram%20types-5-orange)
+![Version](https://img.shields.io/badge/version-1.4.0-0f766e)
+![Diagram types](https://img.shields.io/badge/diagram%20types-5-f97316)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
+![React](https://img.shields.io/badge/React-19-20232A?logo=react&logoColor=61DAFB)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-v4-38B2AC?logo=tailwindcss&logoColor=white)
+![TanStack Query](https://img.shields.io/badge/TanStack%20Query-v5-FF4154?logo=reactquery&logoColor=white)
+![Zod](https://img.shields.io/badge/Zod-v4-3E67B1?logo=zod&logoColor=white)
+![esbuild](https://img.shields.io/badge/esbuild-build-FFCF00?logo=esbuild&logoColor=black)
+![Bun](https://img.shields.io/badge/Bun-tests-000000?logo=bun&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?logo=nodedotjs&logoColor=white)
 
 </div>
 
@@ -147,16 +153,121 @@ Your work autosaves as you go and appears on the dashboard under
 
 ## Tech stack
 
-| Layer | Choice |
+| Layer | Technology | Used for |
+|---|---|---|
+| Language | TypeScript (strict) | Whole codebase, type-checked with `tsc --noEmit` |
+| Frontend | React 19 + React DOM | Dashboard and editor UI |
+| Styling | Tailwind CSS v4 (+ safe-area plugin) | Flat design system, light/dark themes, mobile sheets |
+| Data fetching | TanStack Query v5 | Diagram list/save state, autosave retry |
+| Canvas | Hand-rolled SVG | Diagram rendering — exports match the screen exactly |
+| Validation | Zod v4 | Diagram format v2, size caps, error codes |
+| Video | Canvas capture + MediaRecorder | HD Save Video (MP4/WebM, up to 1080p) |
+| Build | esbuild + Tailwind CLI (`build.mjs`) | Single-file `index.html`, works offline |
+| Runtime / dev | Node.js 18+ (`serve.mjs`) | Local dev server on port 5173 |
+| Tests | Bun test (`tests/`) | Diagram model + validation tests |
+
+No Vite, no Vitest, no heavy canvas library — the build is a small
+esbuild script and the canvas is plain SVG, so the whole app ships as
+one HTML file.
+
+## Frontend
+
+The frontend is a single-page React app (`src/App.tsx` plus
+`diagram.ts`, `icons.tsx`, and `brand.tsx`):
+
+- **Dashboard-first** — choose one of the five diagram types, see real
+  saved counts, search/filter/sort My Diagrams with mini-previews.
+- **Hand-rolled SVG canvas** — nodes, 3D/Flat/Sketch icons, proper
+  notation arrows, motion packet animation, alignment guides, minimap,
+  lasso multi-select, grouping, undo/redo. Because the canvas is SVG,
+  PNG/SVG/PDF exports render exactly like the screen.
+- **Arrow type chooser** — Plain, Motion, Dashed, Dashed Motion, Data
+  Flow, Request/Response, Bidirectional, plus per-type notation.
+- **Write anywhere** — free text, arrow labels, node rename, with
+  Handwritten / Clean Sans / Mono fonts.
+- **Play Flow + Explanation panel** — step through connections with
+  captions; every component gets an editable explanation.
+- **HD Save Video** — canvas capture + `MediaRecorder`: HD 720p,
+  Full HD 1080p (default), vertical 1080×1920; MP4 where supported,
+  otherwise WebM; preview, Download, and phone Share / Save to Photos.
+- **Mobile-first UX** — Excalidraw-style floating toolbar, bottom-sheet
+  icon library and properties, pinch zoom, two-finger pan, long-press
+  menus, keyboard-safe editing, 44px+ touch targets. Desktop adds
+  keyboard shortcuts and a selection-only properties panel.
+- **Standalone mode** — in this repo the frontend talks to a
+  `localStorage` implementation of the API contract (`src/api.ts`), so
+  `index.html` runs fully offline with no server.
+
+## Backend
+
+ArchFlow's backend is a small, typed API layer with one contract and
+two implementations:
+
+- **Hosted version** — typed server actions backed by **Drizzle ORM +
+  SQLite**, with **Zod** validation on every save/import, revision
+  (optimistic) locking, and stable error codes. Autosave debounces
+  ~800 ms with retry; a local draft backup survives reloads.
+- **This repo / standalone** — the exact same contract implemented on
+  browser `localStorage` (`src/api.ts` + `src/validation.ts`): same
+  actions, same revision/conflict behaviour, same error codes, no
+  server needed.
+
+### API actions
+
+| Action | Purpose |
 |---|---|
-| Language | TypeScript (strict) |
-| Frontend | React 19, Tailwind CSS v4, TanStack Query |
-| Canvas | Hand-rolled SVG — exports render exactly like the screen |
-| Validation | Zod (diagram format v2, size caps, conflict/error codes) |
-| Storage | Browser `localStorage` in this repo; same API contract as the hosted version |
-| Video | Canvas capture + MediaRecorder (MP4/WebM) |
-| Build | esbuild + Tailwind CLI → single-file `index.html` |
-| Tests | Bun test (`tests/`) |
+| `listDiagrams` | Summaries (id, name, type, revision, updated_at, node/edge counts, thumbnail geometry), newest first |
+| `getDiagram` | One diagram plus revision/updated_at conflict tokens |
+| `saveDiagram` | Create or update; validates payload, optimistic locking via `expected_revision` |
+| `duplicateDiagram` | Copy a saved diagram |
+| `renameDiagram` | Rename without touching content or revision |
+| `deleteDiagram` | Permanent delete |
+
+Errors are prefixed with a stable code — `VALIDATION_ERROR`,
+`NOT_FOUND`, `CONFLICT`, `PAYLOAD_TOO_LARGE` — and the client shows
+each as a clear message; a conflict opens a keep-mine / load-server /
+save-copy dialog instead of silently overwriting.
+
+Storage schema (hosted): one `diagrams` table — `id`, `name`, `type`
+(`architecture` / `er` / `class` / `sequence` / `flowchart`), `data`
+(versioned diagram JSON), `revision`, `created_at`, `updated_at`.
+
+> **Honest MVP note:** there is no authentication, account system,
+> cloud sync, or payment feature yet — by design. Keep any public
+> deployment private or demo-only until real auth exists.
+>
+> **Roadmap (not current code):** a public server version would use
+> Hono + PostgreSQL (Neon/Supabase) + Drizzle with the same contract,
+> REST mapping, soft delete, and rate limiting. See
+> [`ARCHITECTURE.md`](ARCHITECTURE.md).
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph FE["Frontend — React 19 + TypeScript"]
+        DASH["Dashboard<br/>choose diagram type"]
+        EDITOR["SVG Editor<br/>icons · arrows · motion"]
+        EXPORT["Export<br/>PNG · SVG · PDF · JSON · HD Video"]
+        DASH --> EDITOR --> EXPORT
+    end
+
+    subgraph API["API layer — one typed contract"]
+        ACTIONS["listDiagrams · getDiagram<br/>saveDiagram · duplicateDiagram<br/>renameDiagram · deleteDiagram"]
+        VALID["Zod validation<br/>format v2 · size caps · error codes"]
+        LOCK["Revision locking<br/>expected_revision → CONFLICT"]
+        ACTIONS --> VALID --> LOCK
+    end
+
+    subgraph STORE["Storage"]
+        HOSTED[("Hosted: Drizzle + SQLite")]
+        LOCAL[("Standalone: localStorage")]
+    end
+
+    EDITOR -->|"autosave ~800 ms + retry"| ACTIONS
+    LOCK --> HOSTED
+    LOCK --> LOCAL
+```
 
 ## Project structure
 
@@ -201,17 +312,9 @@ payload size (≤ 2 MB), node/edge caps, unique IDs, existing endpoints,
 bounded JSON depth, and prototype-pollution keys are all checked.
 Labels are always rendered as text, never HTML.
 
-The storage layer exposes a small typed API — `listDiagrams`,
-`getDiagram`, `saveDiagram` (with optimistic locking via
-`expected_revision`), `duplicateDiagram`, `renameDiagram`,
-`deleteDiagram` — with stable error codes (`VALIDATION_ERROR`,
-`NOT_FOUND`, `CONFLICT`, `PAYLOAD_TOO_LARGE`). See
-[`ARCHITECTURE.md`](ARCHITECTURE.md) for the full model, the REST
+See [Backend](#backend) above for the API actions and error codes,
+and [`ARCHITECTURE.md`](ARCHITECTURE.md) for the full model, the REST
 mapping for a future server version, and security notes.
-
-There is no account system, cloud sync, or payment feature in this
-MVP — by design. Keep any public deployment private or demo-only until
-real authentication exists.
 
 ## Tests
 
