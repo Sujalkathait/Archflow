@@ -38,6 +38,15 @@ const nodeSchema = z.object({
   color: z.string().max(40).optional(),
   explain: z.string().max(2000).optional(),
   group: z.string().max(120).optional(),
+  fillColor: z.string().regex(/^#[0-9a-fA-F]{3,8}$/).optional(),
+  strokeColor: z.string().regex(/^#[0-9a-fA-F]{3,8}$/).optional(),
+  strokeWidth: finite.min(0.5).max(12).optional(),
+  strokeStyle: z.enum(["solid", "dashed", "dotted"]).optional(),
+  opacity: finite.min(0.1).max(1).optional(),
+  textAlign: z.enum(["left", "center", "right"]).optional(),
+  edgeStyle: z.enum(["sharp", "round"]).optional(),
+  locked: z.boolean().optional(),
+  points: z.string().max(20000).optional(),
 }).passthrough();
 
 const edgeSchema = z.object({
@@ -75,6 +84,7 @@ const settingsSchema = z.object({
   font: z.enum(["hand", "sans", "mono"]).optional(),
   sketch: z.boolean().optional(),
   iconStyle: z.enum(["3d", "flat", "sketch"]).optional(),
+  canvasBg: z.string().regex(/^#[0-9a-fA-F]{3,8}$/).optional(),
   viewport: z.object({ x: finite, y: finite, k: finite.positive().max(10) }).optional(),
 }).passthrough().optional();
 

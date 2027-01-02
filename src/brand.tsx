@@ -21,7 +21,7 @@ import logoMark512Url from "./assets/logo-mark-512-png";
 
 export const ARCHFLOW_NAME = "ArchFlow";
 export const ARCHFLOW_TAGLINE = "Design systems. Draw the flow.";
-export const ARCHFLOW_VERSION = "1.4.0";
+export const ARCHFLOW_VERSION = "1.5.0";
 
 export const brandAssets = {
   faviconSvg: faviconSvgUrl,

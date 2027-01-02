@@ -11,7 +11,7 @@ types, done well. Choose the diagram you want to make, then build it on a
 blank canvas with a large 3D icon library, proper arrows, motion, and
 HD video export.
 
-![Version](https://img.shields.io/badge/version-1.4.0-0f766e)
+![Version](https://img.shields.io/badge/version-1.5.0-0f766e)
 ![Diagram types](https://img.shields.io/badge/diagram%20types-5-f97316)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-20232A?logo=react&logoColor=61DAFB)
@@ -88,6 +88,14 @@ Password Reset flowchart) with a written explanation for every component.
 - **Export** — PNG at 1x / 2x / 3x (transparent option, copy to
   clipboard), SVG, PDF, and JSON download/import with size and schema
   guards.
+- **Simple drawing tools (v1.5)** — freehand draw (P), sticky notes (N),
+  lock/unlock (K), stroke + fill colour swatches/picker/hex, stroke
+  width/style, opacity, text alignment, sharp/round edges, and canvas
+  background colour. Lightweight only — no collaboration or libraries.
+- **Shortly HLD sample (v1.5)** — Client → React Frontend (Vercel) →
+  Node.js Backend/API (Render) → Upstash Redis Cache + Neon PostgreSQL,
+  with proper brand icons, short-code generation and the 302 redirect
+  flow. Open it from the dashboard Examples.
 - **Mobile-first editor** — Excalidraw-style floating toolbar,
   bottom-sheet icon library, pinch zoom, two-finger pan, long-press
   menus, lasso multi-select, and keyboard-safe editing. Desktop gets
@@ -277,7 +285,7 @@ Archflow/
 ├── README.md             # this file
 ├── ARCHITECTURE.md       # data model, API design, security notes
 ├── CONTRIBUTING.md       # ground rules for changes
-├── package.json          # scripts and dependencies (v1.4.0)
+├── package.json          # scripts and dependencies (v1.5.0)
 ├── brand/                # logo and favicon files (SVG; PNG as .b64.txt)
 ├── build.mjs             # builds index.html from src/
 ├── serve.mjs             # tiny local server for `npm run dev`

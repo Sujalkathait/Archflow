@@ -470,13 +470,15 @@ interface NodeShapeProps {
 function NodeShapeInner({ node, dark, selected, inMulti, connectSource, showLifeline, diagramFont, iconStyle, viewK, onPointerDown, onDoubleClickNode, onPortPointerDown, onResizePointerDown }: NodeShapeProps) {
   const C = paletteFor(dark);
   const tone = toneOf(node);
-  const fill = dark ? tone.dark : tone.light;
-  const head = dark ? tone.headDark : tone.head;
+  const fill = node.fillColor ?? (dark ? tone.dark : tone.light);
+  const head = node.strokeColor ?? (dark ? tone.headDark : tone.head);
+  const dash = node.strokeStyle === "dashed" ? "8 5" : node.strokeStyle === "dotted" ? "2 5" : undefined;
+  const corner = node.edgeStyle === "sharp" ? 0 : 10;
   const h = nodeHeight(node);
   const { x, y, w } = node;
   const cx = x + w / 2;
   const stroke = selected || connectSource ? C.accent : head;
-  const sw = selected || connectSource ? 2.6 : 1.8;
+  const sw = selected || connectSource ? Math.max(2.6, node.strokeWidth ?? 0) : (node.strokeWidth ?? 1.8);
   const fontFamily = FONT_STACKS[node.font ?? diagramFont];
   const iconName = node.icon ?? KIND_ICON[node.kind] ?? "service";
   const ports = (
@@ -657,7 +659,9 @@ function NodeShapeInner({ node, dark, selected, inMulti, connectSource, showLife
             fill="none" stroke={C.accent} strokeWidth={1.4} strokeDasharray="5 4" />
         )}
         {lines.map((line, i) => (
-          <text key={i} x={x + 2} y={y + size + i * size * 1.3} fontSize={size}
+          <text key={i} x={node.textAlign === "center" ? cx : node.textAlign === "right" ? x + w - 2 : x + 2}
+            textAnchor={node.textAlign === "center" ? "middle" : node.textAlign === "right" ? "end" : "start"}
+            y={y + size + i * size * 1.3} fontSize={size}
             fontWeight={node.bold ? 800 : 600} fill={node.color ?? C.ink} fontFamily={fontFamily}>
             {line || " "}
           </text>
@@ -670,21 +674,23 @@ function NodeShapeInner({ node, dark, selected, inMulti, connectSource, showLife
     const textY = y + h / 2 - ((lines.length - 1) * size * 1.25) / 2 + size * 0.36;
     let shape: React.ReactNode = null;
     if (node.kind === "rect") {
-      shape = <rect x={x} y={y} width={w} height={h} rx={10} fill={fill} stroke={stroke} strokeWidth={sw} />;
+      shape = <rect x={x} y={y} width={w} height={h} rx={corner} fill={fill} stroke={stroke} strokeWidth={sw} strokeDasharray={dash} />;
     } else if (node.kind === "ellipse") {
-      shape = <ellipse cx={cx} cy={y + h / 2} rx={w / 2} ry={h / 2} fill={fill} stroke={stroke} strokeWidth={sw} />;
+      shape = <ellipse cx={cx} cy={y + h / 2} rx={w / 2} ry={h / 2} fill={fill} stroke={stroke} strokeWidth={sw} strokeDasharray={dash} />;
     } else if (node.kind === "diamondShape") {
       shape = <polygon points={`${cx},${y} ${x + w},${y + h / 2} ${cx},${y + h} ${x},${y + h / 2}`}
-        fill={fill} stroke={stroke} strokeWidth={sw} strokeLinejoin="round" />;
+        fill={fill} stroke={stroke} strokeWidth={sw} strokeDasharray={dash} strokeLinejoin="round" />;
     } else {
-      shape = <line x1={x} y1={y + h} x2={x + w} y2={y} stroke={node.color ?? head} strokeWidth={3} strokeLinecap="round" />;
+      shape = <line x1={x} y1={y + h} x2={x + w} y2={y} stroke={node.strokeColor ?? node.color ?? head} strokeWidth={node.strokeWidth ?? 3} strokeDasharray={dash} strokeLinecap="round" />;
     }
     body = (
       <>
         {shape}
         {node.kind !== "line" && lines.map((line, i) => (
-          <text key={i} x={cx} y={textY + i * size * 1.25} fontSize={size}
-            fontWeight={node.bold ? 800 : 600} fill={node.color ?? C.ink} textAnchor="middle" fontFamily={fontFamily}>
+          <text key={i} x={node.textAlign === "left" ? x + 12 : node.textAlign === "right" ? x + w - 12 : cx}
+            y={textY + i * size * 1.25} fontSize={size}
+            fontWeight={node.bold ? 800 : 600} fill={node.color ?? C.ink}
+            textAnchor={node.textAlign === "left" ? "start" : node.textAlign === "right" ? "end" : "middle"} fontFamily={fontFamily}>
             {line}
           </text>
         ))}
@@ -730,6 +736,35 @@ function NodeShapeInner({ node, dark, selected, inMulti, connectSource, showLife
         ))}
       </>
     );
+  } else if (node.kind === "sticky") {
+    const lines = wrapLines(node.title, Math.max(8, Math.floor(w / 9)), 6);
+    body = (
+      <>
+        <rect x={x} y={y} width={w} height={h} rx={corner} fill={node.fillColor ?? "#fef08a"}
+          stroke={stroke} strokeWidth={sw} strokeDasharray={dash} />
+        <path d={`M ${x + w - 22} ${y + h} L ${x + w} ${y + h - 22} L ${x + w} ${y + h} Z`} fill="#000000" fillOpacity={0.12} />
+        {lines.map((line, i) => (
+          <text key={i} x={x + 14} y={y + 30 + i * 20} fontSize={15} fontWeight={600}
+            fill={node.color ?? "#422006"} fontFamily={fontFamily}>{line}</text>
+        ))}
+        {(node.fields ?? []).map((f, i) => (
+          <text key={`f${i}`} x={x + 14} y={y + 30 + lines.length * 20 + 6 + i * 19} fontSize={13}
+            fill={node.color ?? "#713f12"} fontFamily={fontFamily}>{trunc(f, 30)}</text>
+        ))}
+        {ports}
+      </>
+    );
+  } else if (node.kind === "draw") {
+    const pts = (node.points ?? "").trim();
+    body = (
+      <>
+        {pts
+          ? <polyline points={pts} transform={`translate(${x}, ${y})`} fill="none"
+              stroke={node.strokeColor ?? node.color ?? head} strokeWidth={node.strokeWidth ?? 3}
+              strokeDasharray={dash} strokeLinecap="round" strokeLinejoin="round" />
+          : <circle cx={cx} cy={y + h / 2} r={4} fill={head} />}
+      </>
+    );
   } else if (node.kind === "note") {
     body = (
       <>
@@ -772,7 +807,8 @@ function NodeShapeInner({ node, dark, selected, inMulti, connectSource, showLife
   }
 
   return (
-    <g className="af-node" role="button" tabIndex={0} aria-label={`Component ${node.title}`}
+    <g className="af-node" role="button" tabIndex={0} opacity={node.opacity ?? 1}
+      aria-label={`Component ${node.title}${node.locked ? " (locked)" : ""}`}
       onPointerDown={(e) => onPointerDown(e, node)}
       onDoubleClick={(e) => { e.stopPropagation(); onDoubleClickNode(node); }}
       onKeyDown={(e) => {
@@ -790,6 +826,12 @@ function NodeShapeInner({ node, dark, selected, inMulti, connectSource, showLife
       <rect className="export-remove" x={x} y={y} width={w} height={h} fill="transparent" />
       {outline}
       {body}
+      {node.locked && (
+        <g className="export-remove" pointerEvents="none" transform={`translate(${x + w - 20}, ${y + 4})`}>
+          <rect width={16} height={16} rx={4} fill={C.body} stroke={head} strokeWidth={1.2} />
+          <path d="M5 8V6a3 3 0 0 1 6 0v2M4 8h8v6H4Z" fill="none" stroke={head} strokeWidth={1.4} />
+        </g>
+      )}
       {(selected || connectSource) && (() => {
         // Screen-constant touch targets: ~44px hit circles whatever the zoom.
         const hitR = Math.min(46, Math.max(15, 23 / viewK));
@@ -876,7 +918,7 @@ function LazyCategory({ title, count, children }: {
 // ---------- main app ----------
 
 interface Snapshot { type: DiagramType; name: string; nodes: DNode[]; edges: DEdge[]; font: FontKind; iconStyle: "3d" | "flat" | "sketch" }
-type Tool = "select" | "hand" | "rect" | "diamond" | "ellipse" | "arrow" | "line" | "text" | "eraser" | "lasso";
+type Tool = "select" | "hand" | "rect" | "diamond" | "ellipse" | "arrow" | "line" | "text" | "eraser" | "lasso" | "draw" | "sticky" | "lock";
 type Selection = { kind: "node" | "edge"; id: string } | null;
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -939,6 +981,7 @@ export function App() {
   const [toast, setToast] = useState("");
   const [tool, setToolState] = useState<Tool>("select");
   const [diagramFont, setDiagramFont] = useState<FontKind>("sans");
+  const [canvasBg, setCanvasBg] = useState<string>("");
   const [iconStyle, setIconStyle] = useState<"3d" | "flat" | "sketch">("3d");
   const sketch = iconStyle === "sketch";
   const [motion, setMotion] = useState<boolean>(() =>
@@ -1079,8 +1122,8 @@ export function App() {
   const clipboardRef = useRef<DiagramData | null>(null);
   const coalesceRef = useRef<{ key: string; at: number }>({ key: "", at: 0 });
   const savingRef = useRef(false);
-  const stateRef = useRef({ type, name, nodes, edges, savedId, savedUpdatedAt, savedRevision, dirty, diagramFont, iconStyle, view });
-  stateRef.current = { type, name, nodes, edges, savedId, savedUpdatedAt, savedRevision, dirty, diagramFont, iconStyle, view };
+  const stateRef = useRef({ type, name, nodes, edges, savedId, savedUpdatedAt, savedRevision, dirty, diagramFont, iconStyle, view, canvasBg });
+  stateRef.current = { type, name, nodes, edges, savedId, savedUpdatedAt, savedRevision, dirty, diagramFont, iconStyle, view, canvasBg };
 
   // Bundled handwritten font (Caveat) for diagram text.
   useEffect(() => {
@@ -1203,6 +1246,7 @@ export function App() {
     setNodes(clone(data.nodes)); setEdges(clone(data.edges));
     setDiagramFont(data.settings?.font ?? "sans");
     setIconStyle(data.settings?.iconStyle ?? (data.settings?.sketch ? "sketch" : "3d"));
+    setCanvasBg(data.settings?.canvasBg ?? "");
     setEditingId(null);
     const vp = (data.settings as { viewport?: { x: number; y: number; k: number } } | undefined)?.viewport;
     if (vp && Number.isFinite(vp.x) && Number.isFinite(vp.y) && vp.k > 0) {
@@ -1291,6 +1335,9 @@ export function App() {
   }
 
   function deleteSelection() {
+    if (selection?.kind === "node" && nodeById.get(selection.id)?.locked && multi.length <= 1) {
+      setToast("Locked — unlock it first (Lock tool or Properties)."); return;
+    }
     if (selection?.kind === "edge") {
       pushHistory();
       setEdges((es) => es.filter((e) => e.id !== selection.id));
@@ -1308,6 +1355,7 @@ export function App() {
   }
 
   function deleteNodeById(id: string) {
+    if (nodeById.get(id)?.locked) { setToast("Locked — unlock it first."); return; }
     pushHistory();
     setNodes((ns) => ns.filter((n) => n.id !== id));
     setEdges((es) => es.filter((e) => e.source !== id && e.target !== id));
@@ -1449,6 +1497,51 @@ export function App() {
     setTool("select");
   }
 
+  function addStickyAt(x: number, y: number) {
+    const node: DNode = {
+      id: uid("n"), kind: "sticky", title: "Write note", subtitle: "",
+      x: snapVal(x - 95), y: snapVal(y - 60), w: 190, h: 120, fields: [], tone: "amber",
+      fillColor: "#fef08a", fontSize: 15,
+    };
+    pushHistory();
+    setNodes((ns) => [...ns, node]);
+    setSelection({ kind: "node", id: node.id }); setMulti([node.id]);
+    setDirty(true); setTool("select"); startInlineEdit(node);
+  }
+
+  const drawRef = useRef<{ id: string; pts: [number, number][] } | null>(null);
+  function startDrawAt(p: { x: number; y: number }) {
+    const node: DNode = {
+      id: uid("n"), kind: "draw", title: "Drawing", subtitle: "",
+      x: Math.round(p.x), y: Math.round(p.y), w: 10, h: 10, fields: [], tone: "stone",
+      strokeColor: dark ? "#f5f5f4" : "#1c1917", strokeWidth: 3, points: "0,0",
+    };
+    pushHistory();
+    drawRef.current = { id: node.id, pts: [[0, 0]] };
+    setNodes((ns) => [...ns, node]);
+    setSelection({ kind: "node", id: node.id }); setMulti([node.id]); setDirty(true);
+  }
+  function extendDraw(p: { x: number; y: number }) {
+    const d = drawRef.current; if (!d) return;
+    const node = nodeById.get(d.id); if (!node) return;
+    const rel: [number, number] = [Math.round(p.x - node.x), Math.round(p.y - node.y)];
+    const last = d.pts[d.pts.length - 1]!;
+    if (Math.hypot(rel[0] - last[0], rel[1] - last[1]) < 3) return;
+    d.pts.push(rel);
+    const xs = d.pts.map((q) => q[0]), ys = d.pts.map((q) => q[1]);
+    const minX = Math.min(...xs), minY = Math.min(...ys);
+    setNodes((ns) => ns.map((n) => n.id === d.id ? {
+      ...n, x: n.x + Math.min(0, minX), y: n.y + Math.min(0, minY),
+      w: Math.max(10, Math.max(...xs) - Math.min(0, minX)),
+      h: Math.max(10, Math.max(...ys) - Math.min(0, minY)),
+      points: d.pts.map((q) => `${q[0] - Math.min(0, minX)},${q[1] - Math.min(0, minY)}`).join(" "),
+    } : n));
+    if (minX < 0 || minY < 0) {
+      d.pts = d.pts.map((q) => [q[0] - Math.min(0, minX), q[1] - Math.min(0, minY)]);
+    }
+    setDirty(true);
+  }
+
   function copySelection() {
     const ids = multi.length > 0 ? multi : selection?.kind === "node" ? [selection.id] : [];
     if (ids.length === 0) { setToast("Select a component first, then copy."); return; }
@@ -1540,6 +1633,7 @@ export function App() {
       // Second finger cancels any one-finger gesture in flight.
       dragRef.current = null;
       resizeRef.current = null;
+      drawRef.current = null;
       lassoRef.current = null;
       setLasso(null);
       cancelLongPress();
@@ -1587,6 +1681,12 @@ export function App() {
     setContextMenu(null);
     if (spaceRef.current || tool === "hand") { onBackgroundPointerDown(e); return; }
     if (tool === "eraser") { deleteNodeById(node.id); return; }
+    if (tool === "lock") {
+      updateNode(node.id, { locked: !node.locked });
+      setSelection({ kind: "node", id: node.id }); setMulti([node.id]);
+      setToast(node.locked ? "Unlocked." : "Locked — it will not move or delete.");
+      return;
+    }
     if (tool === "text") { startInlineEdit(node); return; }
     if (connectMode) {
       if (!connectSource) {
@@ -1615,6 +1715,7 @@ export function App() {
       dragIds = [node.id];
     }
     setSelection({ kind: "node", id: node.id });
+    if (node.locked && tool === "select") { setToast("Locked — unlock with the Lock tool."); return; }
     const orig = new Map<string, { x: number; y: number }>();
     for (const id of dragIds) {
       const nd = nodeById.get(id);
@@ -1656,9 +1757,15 @@ export function App() {
       try { svgRef.current?.setPointerCapture(e.pointerId); } catch { /* already captured */ }
       return;
     }
-    if (tool === "text" || tool === "rect" || tool === "ellipse" || tool === "diamond" || tool === "line") {
+    if (tool === "draw" && !spaceRef.current) {
+      startDrawAt(worldPoint(e));
+      try { svgRef.current?.setPointerCapture(e.pointerId); } catch { /* already captured */ }
+      return;
+    }
+    if (tool === "text" || tool === "rect" || tool === "ellipse" || tool === "diamond" || tool === "line" || tool === "sticky") {
       const p = worldPoint(e);
       if (tool === "text") addTextAt(p.x, p.y);
+      else if (tool === "sticky") addStickyAt(p.x, p.y);
       else addShapeAt(tool === "diamond" ? "diamondShape" : tool, p.x, p.y);
       return;
     }
@@ -1695,6 +1802,7 @@ export function App() {
         Math.hypot(e.clientX - longPressRef.current.x, e.clientY - longPressRef.current.y) > 11) {
       cancelLongPress();
     }
+    if (drawRef.current) { extendDraw(worldPoint(e)); return; }
     if (lassoRef.current) {
       const p = worldPoint(e);
       setLasso({ x1: lassoRef.current.x1, y1: lassoRef.current.y1, x2: p.x, y2: p.y });
@@ -1713,7 +1821,7 @@ export function App() {
         if (node) {
           const w = Math.min(1100, Math.max(90, snapVal(r.origW + dx)));
           const patch: Partial<DNode> = { w };
-          if (isBoundaryKind(node.kind) || ["rect", "ellipse", "diamondShape", "line"].includes(node.kind)) {
+          if (isBoundaryKind(node.kind) || ["rect", "ellipse", "diamondShape", "line", "sticky"].includes(node.kind)) {
             patch.h = Math.min(900, Math.max(50, snapVal(r.origH + dy)));
           }
           setNodes((ns) => ns.map((n) => (n.id === r.nodeId ? { ...n, ...patch } : n)));
@@ -1794,6 +1902,7 @@ export function App() {
       dragRef.current = null;
       return; // never let a pinch end as a tap/drag
     }
+    if (drawRef.current) { drawRef.current = null; return; }
     if (lassoRef.current) {
       const box = lasso;
       lassoRef.current = null;
@@ -1974,6 +2083,12 @@ export function App() {
       else if (mod && ev.key.toLowerCase() === "c") { copySelection(); }
       else if (mod && ev.key.toLowerCase() === "v") { pasteClipboard(); }
       else if (mod && ev.key.toLowerCase() === "d") { ev.preventDefault(); duplicateSelection(); }
+      else if (mod && ev.key.toLowerCase() === "a") {
+        ev.preventDefault();
+        setMulti(nodes.map((n) => n.id));
+        if (nodes[0]) setSelection({ kind: "node", id: nodes[0].id });
+        setToast(nodes.length ? `${nodes.length} components selected.` : "Canvas is empty.");
+      }
       else if (ev.key === "Delete" || ev.key === "Backspace") { deleteSelection(); }
       else if (ev.key === "Escape") {
         setTool("select"); setSelection(null); setMulti([]); setShowShortcuts(false);
@@ -2000,6 +2115,9 @@ export function App() {
         else if (k === "t") setTool("text");
         else if (k === "e") setTool("eraser");
         else if (k === "m") setTool("lasso");
+        else if (k === "p") setTool("draw");
+        else if (k === "n") setTool("sticky");
+        else if (k === "k") setTool("lock");
       }
     };
     const onKeyUp = (ev: KeyboardEvent) => {
@@ -2046,7 +2164,7 @@ export function App() {
           schemaVersion: DIAGRAM_DATA_VERSION,
           nodes: s.nodes, edges: s.edges,
           settings: {
-            font: s.diagramFont, sketch: s.iconStyle === "sketch", iconStyle: s.iconStyle,
+            font: s.diagramFont, sketch: s.iconStyle === "sketch", iconStyle: s.iconStyle, canvasBg: s.canvasBg || undefined,
             viewport: s.view,
           },
           playFlowSteps: orderedEdges.map((edge) => ({
@@ -2098,13 +2216,13 @@ export function App() {
       try {
         window.localStorage.setItem("archflow-draft", JSON.stringify({
           name, type, nodes, edges, savedId,
-          settings: { font: diagramFont, iconStyle },
+          settings: { font: diagramFont, iconStyle, canvasBg: canvasBg || undefined },
           at: Date.now(),
         }));
       } catch { /* storage full/blocked: draft is best-effort */ }
     }, 600);
     return () => clearTimeout(t);
-  }, [name, type, nodes, edges, savedId, diagramFont, iconStyle]);
+  }, [name, type, nodes, edges, savedId, diagramFont, iconStyle, canvasBg]);
 
   useEffect(() => {
     // Restore a previous local draft once, if it has content.
@@ -3011,7 +3129,7 @@ export function App() {
 
 
   const jsonPayload = () => JSON.stringify(
-    { app: "ArchFlow", version: DIAGRAM_DATA_VERSION, name, type, data: { version: DIAGRAM_DATA_VERSION, nodes, edges, settings: { font: diagramFont, sketch: iconStyle === "sketch", iconStyle } } }, null, 2);
+    { app: "ArchFlow", version: DIAGRAM_DATA_VERSION, name, type, data: { version: DIAGRAM_DATA_VERSION, nodes, edges, settings: { font: diagramFont, sketch: iconStyle === "sketch", iconStyle, canvasBg: canvasBg || undefined } } }, null, 2);
 
   function exportJson() {
     setShowExport(false);
@@ -3082,6 +3200,15 @@ export function App() {
         color: n.color ? String(n.color) : undefined,
         explain: n.explain ? String(n.explain) : undefined,
         group: n.group ? String(n.group) : undefined,
+        fillColor: typeof n.fillColor === "string" && /^#[0-9a-fA-F]{3,8}$/.test(n.fillColor) ? n.fillColor : undefined,
+        strokeColor: typeof n.strokeColor === "string" && /^#[0-9a-fA-F]{3,8}$/.test(n.strokeColor) ? n.strokeColor : undefined,
+        strokeWidth: n.strokeWidth != null && Number.isFinite(Number(n.strokeWidth)) ? Math.min(12, Math.max(0.5, Number(n.strokeWidth))) : undefined,
+        strokeStyle: n.strokeStyle === "dashed" || n.strokeStyle === "dotted" ? n.strokeStyle : undefined,
+        opacity: n.opacity != null && Number.isFinite(Number(n.opacity)) ? Math.min(1, Math.max(0.1, Number(n.opacity))) : undefined,
+        textAlign: n.textAlign === "left" || n.textAlign === "right" || n.textAlign === "center" ? n.textAlign : undefined,
+        edgeStyle: n.edgeStyle === "sharp" || n.edgeStyle === "round" ? n.edgeStyle : undefined,
+        locked: n.locked === true ? true : undefined,
+        points: typeof n.points === "string" ? n.points.slice(0, 20000) : undefined,
       }));
       const ids = new Set(cleanNodes.map((n) => n.id));
       const cleanEdges: DEdge[] = data.edges
@@ -3903,6 +4030,113 @@ export function App() {
               ))}
             </div>
           </div>
+          <div className="space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--surface2)] p-3">
+            <span className={labelCls}>Stroke &amp; fill (simple style)</span>
+            {([["strokeColor", "Stroke colour"], ["fillColor", "Fill colour"]] as const).map(([field, label]) => (
+              <div key={field}>
+                <span className={labelCls}>{label}</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {["#1c1917", "#0f766e", "#2563eb", "#dc2626", "#7c3aed", "#d97706", "#fef08a", "#ffffff"].map((c) => (
+                    <button key={c} type="button" aria-label={`${label} ${c}`}
+                      aria-pressed={selectedNode[field] === c}
+                      className="h-11 w-11 rounded-full border-2 lg:h-8 lg:w-8"
+                      style={{ background: c, borderColor: selectedNode[field] === c ? "var(--accent)" : "var(--border)" }}
+                      onClick={() => updateNode(selectedNode.id, { [field]: c })} />
+                  ))}
+                  <input type="color" aria-label={`${label} picker`}
+                    className="h-11 w-12 cursor-pointer rounded-lg border border-[var(--border)] bg-transparent lg:h-8"
+                    value={/^#[0-9a-fA-F]{6}$/.test(selectedNode[field] ?? "") ? selectedNode[field] : "#0f766e"}
+                    onChange={(ev) => updateNode(selectedNode.id, { [field]: ev.target.value }, `${field}-${selectedNode.id}`)} />
+                  <input aria-label={`${label} hex`} placeholder="#rrggbb"
+                    className="h-11 w-24 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-sm lg:h-8"
+                    defaultValue={selectedNode[field] ?? ""} key={selectedNode[field] ?? "none"}
+                    onBlur={(ev) => {
+                      const v = ev.target.value.trim();
+                      if (/^#[0-9a-fA-F]{6}$/.test(v)) updateNode(selectedNode.id, { [field]: v });
+                    }} />
+                  {selectedNode[field] && (
+                    <button type="button" className="text-xs font-bold underline"
+                      onClick={() => updateNode(selectedNode.id, { [field]: undefined })}>Reset</button>
+                  )}
+                </div>
+              </div>
+            ))}
+            <div className="flex flex-wrap gap-4">
+              <div>
+                <span className={labelCls}>Stroke width</span>
+                <div className="flex gap-1.5">
+                  {([["Thin", 1.2], ["Medium", 2.4], ["Bold", 4.5]] as [string, number][]).map(([label, w]) => (
+                    <button key={label} type="button" aria-label={`Stroke width ${label}`}
+                      aria-pressed={(selectedNode.strokeWidth ?? 1.8) === w}
+                      className="min-h-11 rounded-lg border px-3 text-sm font-bold lg:min-h-0 lg:py-1.5"
+                      style={(selectedNode.strokeWidth ?? 1.8) === w
+                        ? { background: "var(--accent)", color: "var(--on-accent)", borderColor: "transparent" }
+                        : { borderColor: "var(--border)" }}
+                      onClick={() => updateNode(selectedNode.id, { strokeWidth: w })}>{label}</button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <span className={labelCls}>Stroke style</span>
+                <div className="flex gap-1.5">
+                  {(["solid", "dashed", "dotted"] as const).map((st) => (
+                    <button key={st} type="button" aria-label={`Stroke style ${st}`}
+                      aria-pressed={(selectedNode.strokeStyle ?? "solid") === st}
+                      className="min-h-11 rounded-lg border px-3 text-sm font-bold capitalize lg:min-h-0 lg:py-1.5"
+                      style={(selectedNode.strokeStyle ?? "solid") === st
+                        ? { background: "var(--accent)", color: "var(--on-accent)", borderColor: "transparent" }
+                        : { borderColor: "var(--border)" }}
+                      onClick={() => updateNode(selectedNode.id, { strokeStyle: st })}>{st}</button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <span className={labelCls}>Edges</span>
+                <div className="flex gap-1.5">
+                  {(["round", "sharp"] as const).map((st) => (
+                    <button key={st} type="button" aria-label={`Edges ${st}`}
+                      aria-pressed={(selectedNode.edgeStyle ?? "round") === st}
+                      className="min-h-11 rounded-lg border px-3 text-sm font-bold capitalize lg:min-h-0 lg:py-1.5"
+                      style={(selectedNode.edgeStyle ?? "round") === st
+                        ? { background: "var(--accent)", color: "var(--on-accent)", borderColor: "transparent" }
+                        : { borderColor: "var(--border)" }}
+                      onClick={() => updateNode(selectedNode.id, { edgeStyle: st })}>{st}</button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <span className={labelCls}>Text align</span>
+                <div className="flex gap-1.5">
+                  {(["left", "center", "right"] as const).map((st) => (
+                    <button key={st} type="button" aria-label={`Text align ${st}`}
+                      aria-pressed={(selectedNode.textAlign ?? "center") === st}
+                      className="min-h-11 rounded-lg border px-3 text-sm font-bold capitalize lg:min-h-0 lg:py-1.5"
+                      style={(selectedNode.textAlign ?? "center") === st
+                        ? { background: "var(--accent)", color: "var(--on-accent)", borderColor: "transparent" }
+                        : { borderColor: "var(--border)" }}
+                      onClick={() => updateNode(selectedNode.id, { textAlign: st })}>{st}</button>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div>
+              <label className={labelCls} htmlFor="node-opacity">
+                Opacity · {Math.round((selectedNode.opacity ?? 1) * 100)}%
+              </label>
+              <input id="node-opacity" aria-label="Opacity" type="range" min={10} max={100} step={5}
+                value={Math.round((selectedNode.opacity ?? 1) * 100)} className="w-full accent-[var(--accent)]"
+                onChange={(ev) => updateNode(selectedNode.id,
+                  { opacity: Number(ev.target.value) / 100 }, `node-opacity-${selectedNode.id}`)} />
+            </div>
+            <button type="button" aria-pressed={selectedNode.locked === true}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-bold"
+              style={selectedNode.locked
+                ? { background: "var(--accent)", color: "var(--on-accent)", borderColor: "transparent" }
+                : { borderColor: "var(--border)" }}
+              onClick={() => updateNode(selectedNode.id, { locked: !selectedNode.locked })}>
+              <Icon name="lock" size={16} /> {selectedNode.locked ? "Unlock" : "Lock"}
+            </button>
+          </div>
           <div>
             <label className={labelCls} htmlFor="node-explain">Explanation (shown in Explanation panel + export)</label>
             <textarea id="node-explain" aria-label="Explanation text" className={inputCls} rows={3}
@@ -3919,7 +4153,7 @@ export function App() {
                 <option value="mono">Mono (code)</option>
               </select>
             </div>
-            {(selectedNode.kind === "text" || ["rect", "ellipse", "diamondShape"].includes(selectedNode.kind)) && (
+            {(selectedNode.kind === "text" || selectedNode.kind === "sticky" || ["rect", "ellipse", "diamondShape"].includes(selectedNode.kind)) && (
               <>
                 <div>
                   <span className={labelCls}>Text size</span>
@@ -3951,6 +4185,10 @@ export function App() {
                         style={{ background: c, borderColor: selectedNode.color === c ? "var(--accent)" : "var(--border)" }}
                         onClick={() => updateNode(selectedNode.id, { color: c })} />
                     ))}
+                    <input type="color" aria-label="Text colour picker"
+                      className="h-11 w-12 cursor-pointer rounded-lg border border-[var(--border)] bg-transparent lg:h-8"
+                      value={/^#[0-9a-fA-F]{6}$/.test(selectedNode.color ?? "") ? selectedNode.color : "#1c1917"}
+                      onChange={(ev) => updateNode(selectedNode.id, { color: ev.target.value }, `text-color-${selectedNode.id}`)} />
                   </div>
                 </div>
               </>
@@ -4382,6 +4620,7 @@ export function App() {
             <ToolBtn icon="connect" label="Uber System Design" hideLabelOnMobile
               onClick={() => loadTemplate("architecture", "uber")} />
             <ToolBtn icon="folder" label="File-Sharing HLD" hideLabelOnMobile onClick={() => loadTemplate("architecture", "filesharing")} />
+            <ToolBtn icon="link" label="Shortly HLD" hideLabelOnMobile onClick={() => loadTemplate("architecture", "urlshortener")} />
           </>
         )}
         <ToolBtn icon="plus" label="Blank" onClick={() => loadTemplate(type, "blank")} />
@@ -4395,6 +4634,17 @@ export function App() {
         <span className="shrink-0 text-sm font-semibold tabular-nums">{Math.round(view.k * 100)}%</span>
         <ToolBtn icon="zoomIn" label="Zoom in" hideLabelOnMobile onClick={() => zoomBy(1.18)} />
         <ToolBtn icon="fit" label="Fit view" onClick={() => fitTo({ nodes, edges }, type)} />
+        <label className="flex shrink-0 items-center gap-1.5 text-sm font-medium">
+          Canvas
+          <input type="color" aria-label="Canvas background colour"
+            className="h-9 w-11 cursor-pointer rounded-lg border border-[var(--border)] bg-transparent"
+            value={/^#[0-9a-fA-F]{6}$/.test(canvasBg) ? canvasBg : (dark ? "#1c1917" : "#ffffff")}
+            onChange={(ev) => { setCanvasBg(ev.target.value); setDirty(true); }} />
+          {canvasBg && (
+            <button type="button" className="text-xs font-bold underline"
+              onClick={() => { setCanvasBg(""); setDirty(true); }}>Reset</button>
+          )}
+        </label>
         <ToolBtn icon="list" label="Shortcuts (?)" ariaLabel="Keyboard shortcuts help"
           onClick={() => { setShowDesktopMore(false); setShowShortcuts(true); }} />
         </div>
@@ -4543,7 +4793,7 @@ export function App() {
         {/* Canvas */}
         <section ref={wrapRef} aria-label="Diagram canvas"
           className="relative order-1 min-h-0 min-w-0 flex-1 lg:order-2"
-          style={{ background: C.canvas }}>
+          style={{ background: canvasBg || C.canvas }}>
           <svg ref={svgRef} className="block h-full w-full touch-none select-none"
             role="img" aria-label={`${TYPE_META[type].label} canvas with ${nodes.length} components`}
             onPointerDownCapture={onSvgPointerDownCapture}
@@ -4575,7 +4825,7 @@ export function App() {
               </filter>
             </defs>
             <rect className="export-remove" x={0} y={0} width="100%" height="100%"
-              fill={C.canvas} onPointerDown={onBackgroundPointerDown} />
+              fill={canvasBg || C.canvas} onPointerDown={onBackgroundPointerDown} />
             <rect className="export-remove" x={0} y={0} width="100%" height="100%"
               fill="url(#af-grid)" onPointerDown={onBackgroundPointerDown}
               onDoubleClick={(e) => {
@@ -4642,7 +4892,9 @@ export function App() {
                 ["rect", "rect", "Rectangle", "R"], ["diamond", "diamond", "Diamond", "D"],
                 ["ellipse", "ellipse", "Ellipse", "O"], ["arrow", "arrow", "Arrow / Connect", "A"],
                 ["line", "line", "Line", "L"], ["text", "text", "Text", "T"],
+                ["draw", "draw", "Freehand draw", "P"], ["sticky", "note", "Sticky note", "N"],
                 ["eraser", "eraser", "Eraser", "E"], ["lasso", "lasso", "Lasso select", "M"],
+                ["lock", "lock", "Lock / unlock", "K"],
               ] as [Tool, string, string, string][]).map(([t, icon, label, key]) => (
                 <button key={t} type="button"
                   aria-label={t === "arrow"
@@ -4665,6 +4917,9 @@ export function App() {
                     if (t === "text") setToast("Text tool: tap anywhere on the canvas and write.");
                     if (t === "eraser") setToast("Eraser: tap a component or line to delete it.");
                     if (t === "lasso") setToast("Lasso: drag a box around components to select them together.");
+                    if (t === "draw") setToast("Draw: drag on the canvas to draw freehand.");
+                    if (t === "sticky") setToast("Sticky note: tap the canvas to place it, then write.");
+                    if (t === "lock") setToast("Lock: tap a component to lock or unlock it.");
                   }}>
                   <Icon name={icon} size={18} />
                   {t === "arrow" && (
@@ -4952,10 +5207,10 @@ export function App() {
                   </span>
                 </button>
               ))}
-              <button type="button" aria-label="Shapes tool" aria-pressed={["rect", "diamond", "ellipse", "line"].includes(tool)}
+              <button type="button" aria-label="Shapes tool" aria-pressed={["rect", "diamond", "ellipse", "line", "draw", "sticky", "lock"].includes(tool)}
                 aria-expanded={showShapes}
                 className="flex h-12 w-12 flex-col items-center justify-center gap-0.5 rounded-2xl"
-                style={["rect", "diamond", "ellipse", "line"].includes(tool)
+                style={["rect", "diamond", "ellipse", "line", "draw", "sticky", "lock"].includes(tool)
                   ? { background: "var(--accent)", color: "var(--on-accent)" }
                   : { color: "var(--text)" }}
                 onClick={() => setShowShapes(!showShapes)}>
@@ -4996,6 +5251,7 @@ export function App() {
               {([
                 ["rect", "rect", "Rectangle"], ["diamond", "diamond", "Diamond"],
                 ["ellipse", "ellipse", "Ellipse"], ["line", "line", "Line"],
+                ["draw", "draw", "Draw"], ["sticky", "note", "Sticky"], ["lock", "lock", "Lock"],
               ] as [Tool, string, string][]).map(([t, icon, label]) => (
                 <button key={t} type="button" aria-label={`${label} tool`} aria-pressed={tool === t}
                   className="flex h-12 w-[62px] flex-col items-center justify-center gap-0.5 rounded-2xl"
@@ -5287,6 +5543,11 @@ export function App() {
                     onClick={() => { loadTemplate("architecture", "filesharing"); setShowMenu(false); }}>
                     File-Sharing HLD
                   </button>
+                  <button type="button" aria-label="Shortly HLD sample"
+                    className="min-h-12 rounded-2xl border border-[var(--border)] bg-[var(--surface2)] px-3 text-left text-sm font-bold"
+                    onClick={() => { loadTemplate("architecture", "urlshortener"); setShowMenu(false); }}>
+                    Shortly HLD
+                  </button>
                 </>
               )}
             </div>
@@ -5351,6 +5612,17 @@ export function App() {
             </div>
             {menuRow(dark ? "sun" : "moon", dark ? "Light theme" : "Dark theme",
               () => setDark(!dark))}
+            <div className="flex items-center gap-2 px-1 py-1.5">
+              <span className="flex-1 text-[15px] font-semibold">Canvas background</span>
+              <input type="color" aria-label="Canvas background colour"
+                className="h-11 w-14 cursor-pointer rounded-xl border border-[var(--border)] bg-transparent"
+                value={/^#[0-9a-fA-F]{6}$/.test(canvasBg) ? canvasBg : (dark ? "#1c1917" : "#ffffff")}
+                onChange={(ev) => { setCanvasBg(ev.target.value); setDirty(true); }} />
+              {canvasBg && (
+                <button type="button" className="min-h-11 text-sm font-bold underline"
+                  onClick={() => { setCanvasBg(""); setDirty(true); }}>Reset</button>
+              )}
+            </div>
             {menuRow("arrow", `Arrow type: ${nextArrowChoice.label}`,
               () => openArrowChooser(selectedEdge),
               { active: showArrowChooser, hint: "Plain, Motion, Dashed, Data Flow, Curved, Elbow + notation" })}
@@ -5754,6 +6026,7 @@ export function App() {
                   {([
                     ["architecture", "hldexample", "HLD Example"],
                     ["architecture", "uber", "Uber System Design"],
+                    ["architecture", "urlshortener", "Shortly — HLD Sample"],
                     ["er", "ecommerce", "E-commerce Orders"],
                     ["class", "ecommerce", "Library System"],
                     ["sequence", "ecommerce", "Login Flow"],
@@ -6105,9 +6378,9 @@ export function App() {
                 ["V / H", "Select / Hand (pan)"], ["R / D / O", "Rectangle / Diamond / Ellipse"],
                 ["A", "Arrow — connect with chosen type"],
                 ["Shift + A", "Choose arrow type (Plain / Motion / …)"],
-                ["L / T / E", "Line / Text / Eraser"],
+                ["L / T / E", "Line / Text / Eraser"], ["P / N / K", "Draw / Sticky note / Lock"],
                 ["Ctrl/⌘ + S", "Save"], ["Ctrl/⌘ + Z / Shift+Z", "Undo / Redo"],
-                ["Ctrl/⌘ + C / V / D", "Copy / Paste / Duplicate"],
+                ["Ctrl/⌘ + C / V / D", "Copy / Paste / Duplicate"], ["Ctrl/⌘ + A", "Select all"],
                 ["Delete", "Delete selection"], ["Shift + tap / M", "Multi-select / Lasso"],
                 ["Space + drag", "Pan canvas"],
                 ["Double-tap label", "Rename inline"], ["?", "This help"],

@@ -51,6 +51,17 @@ export interface DNode {
   explain?: string;
   /** Group id: grouped nodes select and move together. */
   group?: string;
+  /** Simple Excalidraw-style styling (all optional, legacy-safe). */
+  fillColor?: string;
+  strokeColor?: string;
+  strokeWidth?: number;
+  strokeStyle?: "solid" | "dashed" | "dotted";
+  opacity?: number;
+  textAlign?: "left" | "center" | "right";
+  edgeStyle?: "sharp" | "round";
+  locked?: boolean;
+  /** Freehand draw points, "x,y x,y ..." relative to node x/y. */
+  points?: string;
 }
 
 export interface DEdge {
@@ -90,7 +101,7 @@ export interface DiagramData {
   version?: number;
   nodes: DNode[];
   edges: DEdge[];
-  settings?: { font?: FontKind; sketch?: boolean; iconStyle?: "3d" | "flat" | "sketch" };
+  settings?: { font?: FontKind; sketch?: boolean; iconStyle?: "3d" | "flat" | "sketch"; canvasBg?: string };
 }
 
 let counter = 0;
@@ -174,7 +185,7 @@ export function nodeHeight(node: DNode): number {
     const size = node.fontSize ?? 22;
     return Math.max(1, node.title.split("\n").length) * size * 1.3 + 8;
   }
-  if (["rect", "ellipse", "diamondShape", "line"].includes(node.kind)) return node.h ?? 92;
+  if (["rect", "ellipse", "diamondShape", "line", "sticky", "draw"].includes(node.kind)) return node.h ?? (node.kind === "sticky" ? 120 : 92);
   if (["terminator", "process", "io", "subprocess", "document"].includes(node.kind)) return 58;
   return node.subtitle ? 78 : 66;
 }
@@ -311,6 +322,8 @@ export const PALETTES: Record<DiagramType, PaletteItem[]> = {
     brand("vercel", "Vercel", "Cloud & DevOps", "stone"),
     brand("supabase", "Supabase", "Cloud & DevOps", "emerald"),
     brand("neon", "Neon", "Cloud & DevOps", "emerald"),
+    brand("render", "Render", "Cloud & DevOps", "stone"),
+    brand("upstash", "Upstash", "Cloud & DevOps", "emerald"),
     brand("linux", "Linux", "Cloud & DevOps", "amber"),
     brand("android", "Android", "Cloud & DevOps", "emerald"),
     brand("apple", "iOS / Apple", "Cloud & DevOps", "stone"),
@@ -467,6 +480,12 @@ const EXPLAIN_BY_KIND: Record<string, string> = {
 };
 
 const EXPLAIN_BY_ICON: Record<string, string> = {
+  render: "Render cloud hosting. Deploys and runs the backend service (Docker).",
+  upstash: "Upstash Redis. Serverless Redis cache accessed over REST for fast redirect lookups.",
+  neon: "Neon serverless PostgreSQL. Permanent storage for users, links and clicks.",
+  react: "React frontend. The user interface that runs in the browser.",
+  nodejs: "Node.js backend. REST API that creates short links and handles redirects.",
+  vercel: "Vercel hosting. Serves the frontend and proxies API requests to the backend.",
   cache: "Redis in-memory cache / key-value store. Keeps hot data in RAM for microsecond reads.",
   postgres: EXPLAIN_BY_KIND.postgres!,
   mysql: EXPLAIN_BY_KIND.mysql!,
@@ -529,7 +548,7 @@ export function explainOf(node: DNode): string {
 
 /** Nodes shown in the Explanation panel, in flow order. */
 export function explainNodes(nodes: DNode[], type: DiagramType): DNode[] {
-  const skip = new Set(["boundary", "alt", "opt", "loop", "par", "text", "line", "connector"]);
+  const skip = new Set(["boundary", "alt", "opt", "loop", "par", "text", "line", "connector", "draw"]);
   const list = nodes.filter((n) => !skip.has(n.kind));
   if (type === "sequence") return [...list].sort((a, b) => a.x - b.x || a.y - b.y);
   return [...list].sort((a, b) => a.y - b.y || a.x - b.x);
@@ -869,9 +888,52 @@ function architectureUber(): DiagramData {
   return { nodes, edges, settings: { font: "hand", iconStyle: "3d" } };
 }
 
+function architectureUrlShortener(): DiagramData {
+  const b = (id: string, title: string, icon: string, x: number, y: number,
+    tone: string, subtitle: string, explain: string, w = 230) =>
+    n(id, "brand", title, x, y, { w, tone, subtitle, icon, explain });
+  const nodes: DNode[] = [
+    n("b-client", "boundary", "Client", 16, 16, { w: 300, h: 620, tone: "sky" }),
+    n("b-frontend", "boundary", "Frontend · Vercel", 348, 16, { w: 360, h: 620, tone: "stone" }),
+    n("b-backend", "boundary", "Backend · Render", 740, 16, { w: 430, h: 620, tone: "emerald" }),
+    n("b-data", "boundary", "Data", 1202, 16, { w: 400, h: 620, tone: "teal" }),
+    b("client", "Client", "client", 51, 110, "sky", "Web + Mobile",
+      "User pastes a long URL to shorten it, or opens a short link like short.ly/abc123."),
+    b("frontend", "React Frontend", "react", 413, 110, "sky", "React + Vite SPA",
+      "Shortly web app. Create, search and manage short links, and view click analytics."),
+    b("vercel", "Vercel", "vercel", 413, 340, "stone", "Hosting + /api proxy",
+      "Hosts the React frontend. The same-origin proxy forwards /api and /:code requests to the backend, keeping the backend URL hidden."),
+    b("backend", "Node.js Backend/API", "nodejs", 840, 110, "emerald", "Node.js REST API",
+      "Shortly backend modules: auth, account, links, analytics and webhooks. Handles POST /shorten and GET /:code redirect."),
+    b("codegen", "Short Code Generator", "auth", 840, 320, "amber", "7-char / custom alias",
+      "Creates a unique short code (for example abc123) or uses a custom alias, and checks it does not already exist."),
+    b("render", "Render", "render", 840, 500, "stone", "Backend hosting · Docker",
+      "Render runs the Node.js backend service in Docker."),
+    b("cache", "Upstash Redis Cache", "upstash", 1287, 110, "emerald", "Hot short codes · ~300s TTL",
+      "Upstash Redis cache of popular code to long URL mappings. Most redirects are served from here, very fast. Falls open to the database if Redis is down."),
+    b("db", "Neon PostgreSQL", "neon", 1287, 340, "emerald", "users · links · clicks",
+      "Neon PostgreSQL permanent storage: users, sessions, links, clicks and webhooks. Indexed on the short code."),
+    n("note-flow", "sticky", "Redirect flow", 51, 340, { w: 230, h: 150, tone: "amber",
+      fields: ["GET /abc123", "\u2192 Upstash Redis lookup", "\u2192 miss: read Neon DB", "\u2192 302 redirect"] }),
+  ];
+  const edges: DEdge[] = [
+    e("e1", "client", "vercel", "opens Shortly · GET /:code"),
+    e("e2", "vercel", "frontend", "serves React app"),
+    e("e3", "frontend", "backend", "POST /shorten · analytics API"),
+    e("e4", "backend", "codegen", "generate short code"),
+    e("e5", "backend", "db", "save code \u2192 long URL"),
+    e("e6", "backend", "cache", "1. lookup code (fast path)"),
+    e("e7", "backend", "db", "2. cache miss: read DB", { style: "dashed" }),
+    e("e8", "backend", "cache", "cache new mapping", { style: "dashed" }),
+    e("e9", "backend", "client", "302 redirect to long URL", { style: "dashed" }),
+    e("e10", "render", "backend", "runs backend", { style: "dashed" }),
+  ];
+  return { nodes, edges, settings: { iconStyle: "3d" } };
+}
+
 export const DIAGRAM_DATA_VERSION = 2;
 
-export type TemplateVariant = "ecommerce" | "filesharing" | "hldexample" | "uber" | "blank";
+export type TemplateVariant = "ecommerce" | "filesharing" | "hldexample" | "uber" | "urlshortener" | "blank";
 
 export function templateFor(
   type: DiagramType,
@@ -885,6 +947,9 @@ export function templateFor(
   }
   if (type === "architecture" && variant === "hldexample") {
     return { name: "HLD Example Diagram", data: architectureHldExample() };
+  }
+  if (type === "architecture" && variant === "urlshortener") {
+    return { name: "Shortly — HLD Sample", data: architectureUrlShortener() };
   }
   if (type === "architecture" && variant === "filesharing") {
     return { name: "File-Sharing HLD (template)", data: architectureFileSharing() };

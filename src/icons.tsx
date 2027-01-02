@@ -268,6 +268,18 @@ const PATHS: Record<string, ReactNode> = {
     </>
   ),
   sliders: <path d="M5 7h9M18 7h1M5 12h3M12 12h7M5 17h11M20 17h-1M16 4.5v5M10 9.5v5M18 14.5v5" />,
+  draw: (
+    <>
+      <path d="M4 20c4-1 7-4 9-8l6-7a2.1 2.1 0 0 1 3 3l-7 6c-4 2-7 5-8 9" />
+      <path d="M3 21c3 0 5-1 7-3" />
+    </>
+  ),
+  lock: (
+    <>
+      <rect x="5" y="11" width="14" height="9" rx="2" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </>
+  ),
   creditCard: (
     <>
       <rect x="2.5" y="5" width="19" height="14" rx="2" />
@@ -983,6 +995,20 @@ const REAL: Record<string, ReactNode> = {
   vercel: <polygon points="24,8 44,40 4,40" fill="#000000" />,
   supabase: (
     <path d="M27 3 10 28h11l-3 17L36 19H24Z" fill="#3ecf8e" stroke="#249361" strokeWidth="2" strokeLinejoin="round" />
+  ),
+  render: (
+    <>
+      <rect x="5" y="5" width="38" height="38" rx="9" fill="#000000" />
+      <text x="24" y="34" fontSize="25" fontWeight="800" fill="#ffffff" textAnchor="middle">R</text>
+    </>
+  ),
+  upstash: (
+    <>
+      <rect x="5" y="5" width="38" height="38" rx="9" fill="#00e9a3" />
+      <polygon points="24,11 36,17.5 24,24 12,17.5" fill="#ffffff" />
+      <polygon points="12,23 24,29.5 36,23 36,28 24,34.5 12,28" fill="#ffffff" fillOpacity="0.82" />
+      <polygon points="12,31 24,37.5 36,31 36,36 24,42.5 12,36" fill="#ffffff" fillOpacity="0.6" transform="translate(0,-4)" />
+    </>
   ),
   neon: (
     <>

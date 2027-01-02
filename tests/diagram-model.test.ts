@@ -39,6 +39,54 @@ describe("diagram model (MVP: exactly 5 types)", () => {
     expect(new Set(labels).size).toBe(labels.length);
   });
 
+  test("Shortly HLD sample has the full flow with proper brand icons", () => {
+    const { name, data } = templateFor("architecture", "urlshortener");
+    expect(name).toContain("Shortly");
+    const titles = data.nodes.map((n) => n.title);
+    for (const want of ["Client", "React Frontend", "Vercel", "Node.js Backend/API", "Render", "Upstash Redis Cache", "Neon PostgreSQL", "Short Code Generator"]) {
+      expect(titles).toContain(want);
+    }
+    // Proper library icons: Redis, PostgreSQL, backend module, key generator.
+    const iconByTitle = Object.fromEntries(data.nodes.map((n) => [n.title, n.icon]));
+    expect(iconByTitle).toMatchObject({
+      "Client": "client",
+      "React Frontend": "react",
+      "Vercel": "vercel",
+      "Node.js Backend/API": "nodejs",
+      "Render": "render",
+      "Short Code Generator": "auth",
+      "Upstash Redis Cache": "upstash",
+      "Neon PostgreSQL": "neon",
+    });
+    expect(data.settings?.iconStyle).toBe("3d");
+    const labels = data.edges.map((e) => e.label).join(" ");
+    expect(labels).toContain("302 redirect");
+    expect(labels).toContain("generate short code");
+    const ids = new Set(data.nodes.map((n) => n.id));
+    for (const edge of data.edges) {
+      expect(ids.has(edge.source)).toBe(true);
+      expect(ids.has(edge.target)).toBe(true);
+    }
+    // Sample survives save validation, incl. sticky note node.
+    const { data: saved } = parseDiagramData(JSON.stringify({ version: 2, nodes: data.nodes, edges: data.edges }));
+    expect(saved.nodes.length).toBe(data.nodes.length);
+  });
+
+  test("simple style fields survive validation", () => {
+    const payload = JSON.stringify({
+      version: 2,
+      nodes: [{ id: "a", kind: "sticky", title: "Note", subtitle: "", x: 0, y: 0, w: 190, h: 120,
+        fields: [], tone: "amber", fillColor: "#fef08a", strokeColor: "#1c1917", strokeWidth: 2.4,
+        strokeStyle: "dashed", opacity: 0.8, textAlign: "left", edgeStyle: "sharp", locked: true },
+        { id: "b", kind: "draw", title: "Drawing", subtitle: "", x: 0, y: 200, w: 50, h: 40,
+        fields: [], tone: "stone", points: "0,0 10,10 50,40" }],
+      edges: [], settings: { canvasBg: "#fff7ed" },
+    });
+    const { data } = parseDiagramData(payload);
+    expect(data.nodes[0]?.locked).toBe(true);
+    expect(data.settings?.canvasBg).toBe("#fff7ed");
+  });
+
   test("blank template is empty for every type", () => {
     for (const type of TYPE_ORDER) {
       expect(templateFor(type, "blank").data.nodes).toEqual([]);
